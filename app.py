@@ -4,6 +4,16 @@ import random
 import sqlite3
 from flask import Flask, render_template, request, jsonify
 
+# Load .env file manually to support environment variables without third-party dependencies
+env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+if os.path.exists(env_path):
+    with open(env_path, "r", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                key, val = line.split("=", 1)
+                os.environ[key.strip()] = val.strip().strip('"').strip("'")
+
 app = Flask(__name__)
 
 # SQLite Database setup
@@ -558,7 +568,11 @@ def get_gemini_response(user_msg, personality="advisor"):
 # --------------------------------------------------------------------------
 @app.route("/")
 def home():
-    return render_template("index.html")
+    return render_template(
+        "index.html",
+        botpress_bot_id=os.environ.get("BOTPRESS_BOT_ID", ""),
+        botpress_client_id=os.environ.get("BOTPRESS_CLIENT_ID", "")
+    )
 
 @app.route("/api/chat", methods=["POST"])
 def chat():
@@ -584,6 +598,52 @@ def chat():
     # Apply personality transformations to rule engine responses
     res["response"] = apply_personality_tone(res["response"], personality)
     return jsonify(res)
+
+@app.route("/api/tickets", methods=["POST"])
+def create_ticket():
+    data = request.json or {}
+    email = data.get("email")
+    issue = data.get("issue")
+    if not email or not issue:
+        return jsonify({"error": "Missing email or issue"}), 400
+    
+    ticket_id = f"TCK-{random.randint(100000, 999999)}"
+    try:
+        conn = sqlite3.connect(DATABASE)
+        cursor = conn.cursor()
+        cursor.execute(
+            "INSERT INTO tickets (ticket_id, email, issue, status) VALUES (?, ?, ?, ?)",
+            (ticket_id, email, issue, "Pending Review")
+        )
+        conn.commit()
+        conn.close()
+        return jsonify({"ticket_id": ticket_id}), 200
+    except Exception as e:
+        print(f"API SQLite insertion error: {e}")
+        return jsonify({"error": "Database error"}), 500
+
+@app.route("/api/tickets/<ticket_id>", methods=["GET"])
+def get_ticket(ticket_id):
+    ticket_id = ticket_id.upper()
+    try:
+        conn = sqlite3.connect(DATABASE)
+        cursor = conn.cursor()
+        cursor.execute("SELECT email, issue, status, created_at FROM tickets WHERE ticket_id = ?", (ticket_id,))
+        row = cursor.fetchone()
+        conn.close()
+        if row:
+            email_reg, issue_reg, status_reg, created_reg = row
+            return jsonify({
+                "email": email_reg,
+                "issue": issue_reg,
+                "status": status_reg,
+                "created_at": created_reg
+            }), 200
+        else:
+            return jsonify({"error": "Ticket not found"}), 404
+    except Exception as e:
+        print(f"API SQLite query error: {e}")
+        return jsonify({"error": "Database error"}), 500
 
 if __name__ == "__main__":
     # Start Flask Server

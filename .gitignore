@@ -18,3 +18,14 @@ Thumbs.db
 .project
 .pydevproject
 .settings/
+
+# Node
+node_modules/
+dist/
+
+# Botpress build outputs
+.botpress/
+
+# Environment local keys
+.env
+.env.local

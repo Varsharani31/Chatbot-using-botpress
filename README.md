@@ -26,13 +26,19 @@ UniGuide is a premium, modern college campus assistant chatbot built using a **P
 
 ```text
 Chatbot/
-├── app.py                      # Flask Server and chatbot logic
+├── app.py                      # Flask Server (hosts UI, static files, and ticketing API)
 ├── requirements.txt            # Python dependencies
+├── package.json                # npm scripts and Botpress SDK dependencies
+├── tsconfig.json               # TypeScript compilation settings
+├── bot.definition.ts           # Botpress Bot schema and state definition
+├── src/
+│   └── index.ts                # Botpress conversation logic & stateful ticket flow
+├── static/
+│   ├── app.js                  # Frontend client controller (handles local chat & Webchat v2)
+│   ├── style.css               # Vanilla CSS design stylesheet
+│   └── botpress-custom.css     # Injected CSS stylesheet to hide duplicate Webchat headers
 ├── templates/
 │   └── index.html              # HTML Layout template
-├── static/
-│   ├── app.js                  # Frontend client controller
-│   └── style.css               # Vanilla CSS design stylesheet
 └── tickets.db                  # Local SQLite Database (auto-generated)
 ```
 
@@ -47,9 +53,14 @@ cd Chatbot
 ```
 
 ### 2. Install dependencies
-```bash
-pip install -r requirements.txt
-```
+* **Python Dependencies**:
+  ```bash
+  pip install -r requirements.txt
+  ```
+* **Node.js (Botpress) Dependencies**:
+  ```bash
+  npm install
+  ```
 
 ### 3. Run the application
 ```bash
@@ -57,20 +68,45 @@ python app.py
 ```
 By default, the server runs on **[http://localhost:5000](http://localhost:5000)**.
 
-### 4. Enable Google Gemini AI (Optional)
-To use live AI models instead of the offline rules matching, set your API key as an environment variable before launching the server:
-* **Windows (Command Prompt)**:
-  ```cmd
-  set GEMINI_API_KEY=your_gemini_api_key_here
-  python app.py
-  ```
-* **Windows (PowerShell)**:
-  ```powershell
-  $env:GEMINI_API_KEY="your_gemini_api_key_here"
-  python app.py
-  ```
-* **Linux/macOS**:
-  ```bash
-  export GEMINI_API_KEY="your_gemini_api_key_here"
-  python app.py
-  ```
+---
+
+## 🤖 Botpress Bots-as-Code Workflow
+
+UniGuide implements a professional **Bots-as-Code** workflow, allowing you to define your chatbot programmatically using TypeScript and deploy it to Botpress Cloud.
+
+### 1. Compile the Bot
+Verify the TypeScript bot definition compiles successfully and bundles for deployment:
+```bash
+npm run build
+```
+
+### 2. Deploy to Botpress Cloud
+Deploy your bot code directly to your Botpress Cloud workspace:
+1. Log in to the CLI:
+   ```bash
+   npm run login
+   ```
+2. Deploy the bot:
+   ```bash
+   npm run deploy
+   ```
+3. The CLI will output your deployed **Bot ID** and **Client ID**.
+
+### 3. Configure Environment Variables
+Create a `.env` file in the root directory and add your Botpress credentials. When these variables are set, the frontend will automatically load the live **Botpress Webchat v2** widget (embedded inline under the custom header) instead of the local rules engine:
+
+```env
+# Botpress configuration
+BOTPRESS_BOT_ID=your_botpress_bot_id_here
+BOTPRESS_CLIENT_ID=your_botpress_client_id_here
+
+# Google Gemini AI (Optional - used in rule-engine fallback mode)
+GEMINI_API_KEY=your_gemini_api_key_here
+```
+
+---
+
+## 🛠️ SQLite Ticketing API
+When your bot is hosted in the cloud via Botpress, it uses web hooks to save and retrieve student support tickets from the local SQLite database. The Flask server exposes two endpoints for the Botpress bot:
+* `POST /api/tickets`: Validates and registers a new student support ticket, returning a unique `TCK-XXXXXX` ticket ID.
+* `GET /api/tickets/<ticket_id>`: Queries the SQLite database and returns the ticket's registration details, status, and creation date.

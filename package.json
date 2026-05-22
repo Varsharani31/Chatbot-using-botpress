@@ -1,0 +1,20 @@
+{
+  "name": "uniguide-bot",
+  "version": "1.0.0",
+  "description": "UniGuide AI Campus Assistant Chatbot built with Botpress SDK (Bots-as-Code)",
+  "private": true,
+  "scripts": {
+    "build": "npx @botpress/cli build",
+    "login": "npx @botpress/cli login",
+    "deploy": "npx @botpress/cli deploy",
+    "check:type": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@botpress/client": "^1.45.0",
+    "@botpress/sdk": "6.10.0"
+  },
+  "devDependencies": {
+    "@types/node": "^18.11.17",
+    "typescript": "^4.9.4"
+  }
+}

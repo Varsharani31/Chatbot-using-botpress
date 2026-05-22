@@ -1,0 +1,35 @@
+/* ==========================================================================
+   UniGuide - Botpress Webchat Custom Stylesheet
+   ========================================================================== */
+
+/* Hide duplicate Botpress internal header */
+.bpw-header-container,
+[class*="Header"],
+[class*="header"] {
+    display: none !important;
+}
+
+/* Customize chat container padding and background to match our theme */
+.bpw-chat-container {
+    background-color: var(--bg-secondary) !important;
+    padding: 0 !important;
+}
+
+/* Make sure scrollbars match our theme style */
+::-webkit-scrollbar {
+    width: 6px !important;
+    height: 6px !important;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent !important;
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--border-color, #3a3f50) !important;
+    border-radius: 3px !important;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: var(--text-secondary, #94a3b8) !important;
+}

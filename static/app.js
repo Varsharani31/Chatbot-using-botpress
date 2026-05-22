@@ -24,6 +24,53 @@ document.addEventListener("DOMContentLoaded", () => {
     let soundEnabled = true;
     let isTyping = false;
 
+    // Check if Botpress configuration variables are defined
+    const isBotpressEnabled = !!(window.BOTPRESS_BOT_ID && window.BOTPRESS_CLIENT_ID);
+
+    if (isBotpressEnabled) {
+        // Hide standard local chat interface panels
+        chatMessages.style.display = "none";
+        quickRepliesBar.style.display = "none";
+        document.querySelector(".chat-input-panel").style.display = "none";
+        
+        // Show webchat container
+        const webchatContainer = document.getElementById("webchat-container");
+        webchatContainer.style.display = "block";
+
+        // Load the Botpress script dynamically
+        const bpScript = document.createElement("script");
+        bpScript.src = "https://cdn.botpress.cloud/webchat/v2/inject.js";
+        bpScript.async = true;
+        bpScript.onload = () => {
+            window.botpress.init({
+                "botId": window.BOTPRESS_BOT_ID,
+                "clientId": window.BOTPRESS_CLIENT_ID,
+                "selector": "#webchat-container",
+                "themeMode": document.documentElement.getAttribute("data-theme") || "dark",
+                "color": "#6366f1",
+                "radius": 1,
+                "variant": "soft",
+                "fontFamily": "Outfit",
+                "stylesheet": window.location.origin + "/static/botpress-custom.css",
+                "additionalStylesheet": window.location.origin + "/static/botpress-custom.css",
+                "additionalStylesheetUrl": window.location.origin + "/static/botpress-custom.css"
+            });
+
+            // Adjust elements inside the iframe if needed, and bind initialized events
+            window.botpress.on("webchat:initialized", () => {
+                // Set default themeMode config
+                const initialTheme = document.documentElement.getAttribute("data-theme") || "dark";
+                window.botpress.config({
+                    configuration: {
+                        themeMode: initialTheme,
+                        color: "#6366f1",
+                    }
+                });
+            });
+        };
+        document.body.appendChild(bpScript);
+    }
+
     // --------------------------------------------------------------------------
     // 1. Time & UI Setup
     // --------------------------------------------------------------------------
@@ -59,6 +106,14 @@ document.addEventListener("DOMContentLoaded", () => {
             themeIcon.className = "fa-solid fa-sun";
         } else {
             themeIcon.className = "fa-solid fa-moon";
+        }
+
+        if (isBotpressEnabled) {
+            window.botpress.config({
+                configuration: {
+                    themeMode: newTheme
+                }
+            });
         }
     });
 
@@ -244,12 +299,15 @@ document.addEventListener("DOMContentLoaded", () => {
     function handleUserMessage(msgText) {
         if (!msgText.trim()) return;
 
-        // Render User Message
-        appendMessage("user", escapeHTML(msgText));
-        userInput.value = "";
+        if (isBotpressEnabled) {
+            window.botpress.sendMessage(msgText);
+        } else {
+            // Render User Message
+            appendMessage("user", escapeHTML(msgText));
+            userInput.value = "";
 
-        // Trigger Typing Effect
-        showTypingIndicator();
+            // Trigger Typing Effect
+            showTypingIndicator();
         
         const personalityVal = document.getElementById("personality-select").value;
 
@@ -285,6 +343,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 renderQuickReplies(["Retry request", "Admissions Requirements", "Campus Map"]);
             }, 800);
         });
+        }
     }
 
     // Helper for security
@@ -334,17 +393,21 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // Clear conversation
     clearChatBtn.addEventListener("click", () => {
-        if (confirm("Reset current Flask session?")) {
-            chatMessages.innerHTML = "";
-            window.speechSynthesis.cancel();
-            // Notify server reset
-            fetch('/api/chat', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ message: "back", session_id: sessionId })
-            }).then(() => {
-                sendGreeting();
-            });
+        if (confirm("Reset current chat session?")) {
+            if (isBotpressEnabled) {
+                window.botpress.restartConversation();
+            } else {
+                chatMessages.innerHTML = "";
+                window.speechSynthesis.cancel();
+                // Notify server reset
+                fetch('/api/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message: "back", session_id: sessionId })
+                }).then(() => {
+                    sendGreeting();
+                });
+            }
         }
     });
 
@@ -367,33 +430,38 @@ document.addEventListener("DOMContentLoaded", () => {
     personalitySelect.addEventListener("change", () => {
         const modeText = personalitySelect.options[personalitySelect.selectedIndex].text;
         const personalityVal = personalitySelect.value;
-        appendMessage("bot", `<p>🤖 <em>System: Personality has switched to <strong>${modeText}</strong> mode.</em></p>`);
         
-        showTypingIndicator();
-        fetch('/api/chat', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-                message: "system_switch_mode",
-                session_id: sessionId,
-                personality: personalityVal
+        if (isBotpressEnabled) {
+            window.botpress.sendMessage(`system_switch_mode:${personalityVal}`);
+        } else {
+            appendMessage("bot", `<p>🤖 <em>System: Personality has switched to <strong>${modeText}</strong> mode.</em></p>`);
+            
+            showTypingIndicator();
+            fetch('/api/chat', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    message: "system_switch_mode",
+                    session_id: sessionId,
+                    personality: personalityVal
+                })
             })
-        })
-        .then(res => {
-            if (!res.ok) throw new Error("HTTP Status " + res.status);
-            return res.json();
-        })
-        .then(data => {
-            removeTypingIndicator();
-            appendMessage("bot", data.response);
-            renderQuickReplies(data.replies);
-        })
-        .catch(err => {
-            console.error("Flask Server connection error on mode switch:", err);
-            removeTypingIndicator();
-        });
+            .then(res => {
+                if (!res.ok) throw new Error("HTTP Status " + res.status);
+                return res.json();
+            })
+            .then(data => {
+                removeTypingIndicator();
+                appendMessage("bot", data.response);
+                renderQuickReplies(data.replies);
+            })
+            .catch(err => {
+                console.error("Flask Server connection error on mode switch:", err);
+                removeTypingIndicator();
+            });
+        }
     });
 
     // Accordion UI Logic
@@ -511,6 +579,14 @@ document.addEventListener("DOMContentLoaded", () => {
         setTimeout(() => {
             removeTypingIndicator();
             const welcomeText = `
+                <div class="chat-card" style="border-left: 4px solid var(--accent-color); margin-bottom: 15px; background: rgba(99, 102, 241, 0.05);">
+                    <span class="chat-card-title" style="font-size: 13px; color: var(--accent-color);">
+                        <i class="fa-solid fa-circle-info"></i> Developer Workflow Mode
+                    </span>
+                    <span class="chat-card-content" style="font-size: 11px; opacity: 0.85; line-height: 1.4;">
+                        UniGuide is running on the local Python rules engine. To connect to your deployed <strong>Botpress Cloud Bot</strong>, set the <code>BOTPRESS_BOT_ID</code> and <code>BOTPRESS_CLIENT_ID</code> variables in your <code>.env</code> file.
+                    </span>
+                </div>
                 <h3>👋 Hello! Welcome to UniCampus</h3>
                 <p>I am your smart student assistant <strong>UniGuide</strong> running on a Python Flask AI server. I'm here to help you navigate campus life, admissions, exam calendars, tuition payments, and support desk tickets.</p>
                 <p>How can I help you today? You can write a query or select a topic from the sidebar and quick replies.</p>
